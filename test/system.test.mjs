@@ -1,0 +1,151 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createApp } from '../server.mjs';
+
+test('learner and administrator sessions handle progress, reports, suspension and restart', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'web-foundations-'));
+  const env = {
+    DATABASE_PATH: join(folder, 'test.sqlite'),
+    ADMIN_USERNAME: 'admin-test',
+    ADMIN_PASSWORD: 'test-admin-password',
+  };
+  let server;
+  let origin;
+  async function launch() {
+    server = await createApp(env);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    origin = 'http://127.0.0.1:' + server.address().port;
+  }
+  async function stop() {
+    if (!server?.listening) return;
+    await new Promise(resolve => server.close(resolve));
+  }
+  async function call(path, { method = 'GET', data, cookie, from, redirect = 'manual' } = {}) {
+    const headers = {};
+    if (cookie) headers.Cookie = cookie;
+    if (from) headers.Origin = from;
+    if (data !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await fetch(origin + path, { method, headers, redirect,
+      body: data === undefined ? undefined : JSON.stringify(data) });
+    const content = response.headers.get('Content-Type') ?? '';
+    return {
+      status: response.status,
+      cookie: response.headers.get('Set-Cookie')?.split(';')[0],
+      cookieHeader: response.headers.get('Set-Cookie'),
+      location: response.headers.get('Location'),
+      data: content.startsWith('application/json') ? await response.json() : await response.text(),
+    };
+  }
+
+  try {
+    await launch();
+    assert.equal((await call('/')).status, 200);
+    assert.equal((await call('/learn/')).location, '/learn/access');
+    assert.equal((await call('/learn/app.js')).status, 401);
+    assert.equal((await call('/api/admin/dashboard')).status, 401);
+    const access = await call('/learn/access');
+    assert.match(access.data, /CỔNG HỌC VIÊN/);
+    assert.doesNotMatch(access.data, /href="\/"|Dành cho quản trị|\{\{/);
+    assert.match((await call('/')).data, /QUẢN TRỊ ĐÀO TẠO/);
+
+    const learnerInfo = { username: 'demo.student', displayName: 'Nguyễn Thị Mai', password: 'student-demo-password', confirmPassword: 'student-demo-password' };
+    const register = () => call('/api/auth/learner/register', { method: 'POST', data: learnerInfo });
+    assert.equal((await call('/api/auth/learner/register', {
+      method: 'POST', from: 'https://other.example', data: learnerInfo,
+    })).status, 403);
+    assert.equal((await call('/api/auth/learner/register', {
+      method: 'POST', data: { ...learnerInfo, confirmPassword: 'different-password' },
+    })).status, 400);
+    const registration = await register();
+    assert.equal(registration.status, 201);
+    assert.equal(registration.cookie, undefined);
+    assert.equal((await call('/api/auth/learner/session')).status, 401);
+    assert.equal((await call('/learn/')).location, '/learn/access');
+    const learner = await call('/api/auth/learner/login', { method: 'POST', data: learnerInfo });
+    assert.equal(learner.status, 200);
+    assert.match(learner.cookieHeader, /HttpOnly; SameSite=Lax/);
+    assert.equal((await register()).status, 409);
+    assert.equal((await call('/api/auth/admin/login', { method: 'POST', data: learnerInfo })).status, 401);
+
+    const admin = await call('/api/auth/admin/login', {
+      method: 'POST', data: { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD },
+    });
+    assert.equal(admin.status, 200);
+    assert.equal(admin.data.user.role, 'admin');
+    assert.equal((await call('/api/learner/progress', { cookie: admin.cookie })).status, 401);
+    assert.equal((await call('/api/admin/dashboard', { cookie: learner.cookie })).status, 401);
+    assert.doesNotMatch((await call('/', { cookie: learner.cookie })).data, /src="\/assets\/dashboard.js"/);
+    const course = await call('/learn/', { cookie: learner.cookie });
+    assert.match(course.data, /web-foundations-managed/);
+    assert.equal((await call('/learn/app.js', { cookie: learner.cookie })).status, 200);
+
+    const progress = await call('/api/learner/progress', { cookie: learner.cookie });
+    const profile = progress.data.profile;
+    const visit = (step, key = profile) => call('/api/learner/activity', {
+      method: 'POST', cookie: learner.cookie, data: { step, profile: key },
+    });
+    const score = (...scores) => call('/api/learner/progress', {
+      method: 'POST', cookie: learner.cookie, data: { profile, scores },
+    });
+    assert.equal((await visit('html-css/01', 'wrong-account')).status, 409);
+    assert.equal((await visit('html-css/999')).status, 400);
+    assert.equal((await visit('html-css/01')).status, 200);
+
+    assert.equal((await score({ key: 'html-css/01/legacy/1', value: 101 })).status, 400);
+    assert.equal((await score(
+      { key: 'html-css/01/legacy/1', value: 97 },
+      { key: 'html-css/01/2/1', value: 95 },
+      { key: 'html-css/01/3/1', value: 91 },
+      { key: 'html-css/01/quiz', value: 0 },
+      { key: 'html-css/test/1/quiz', value: 20 },
+      { key: 'html-css/test/1/1', value: 95 },
+      { key: 'html-css/test/1/2', value: 90 },
+    )).status, 200);
+    await score({ key: 'html-css/01/legacy/1', value: 20 });
+    const dashboard = await call('/api/admin/dashboard?days=14', { cookie: admin.cookie });
+    assert.equal(dashboard.data.total, 1);
+    assert.equal(dashboard.data.completed, 1);
+    assert.equal(dashboard.data.passed, 1);
+    assert.equal(dashboard.data.average, 95);
+    assert.equal(dashboard.data.series.length, 14);
+    assert.equal(dashboard.data.events.filter(event => event.kind === 'lesson_done').length, 1);
+    const list = await call('/api/admin/learners?q=nguyen%20thi&course=html-css&status=recent', { cookie: admin.cookie });
+    assert.equal(list.data.total, 1);
+    assert.equal(list.data.rows[0].last.title, 'Cài công cụ và mở trang đầu tiên');
+    const id = learner.data.user.id;
+    const detailPath = '/api/admin/learners/' + id;
+    const detail = await call(detailPath, { cookie: admin.cookie });
+    assert.equal(detail.data.courses[0].lessons[0].parts[0].value, 97);
+    assert.equal(detail.data.courses[0].lessons[0].quiz, 0);
+    assert.match((await call('/api/admin/learners.csv?course=html-css', { cookie: admin.cookie })).data, /Nguyễn Thị Mai/);
+
+    const patch = status => call(detailPath, { method: 'PATCH', cookie: admin.cookie, data: { status } });
+    assert.equal((await patch('suspended')).status, 200);
+    assert.equal((await call('/api/learner/progress', { cookie: learner.cookie })).status, 401);
+    const login = () => call('/api/auth/learner/login', { method: 'POST', data: learnerInfo });
+    assert.equal((await login()).status, 401);
+    assert.equal((await patch('active')).status, 200);
+    const updated = await login();
+    assert.equal(updated.status, 200);
+    assert.notEqual(updated.cookie, learner.cookie);
+
+    const changed = await call('/api/admin/password', {
+      method: 'POST', cookie: admin.cookie, data: { currentPassword: env.ADMIN_PASSWORD, password: 'updated-test-password' },
+    });
+    assert.equal(changed.status, 200);
+    assert.equal((await call('/api/admin/dashboard', { cookie: admin.cookie })).status, 401);
+    assert.equal((await call('/api/admin/dashboard', { cookie: changed.cookie })).status, 200);
+    await stop();
+    await launch();
+    assert.equal((await call('/api/admin/dashboard', { cookie: changed.cookie })).status, 200);
+    assert.equal((await call('/api/learner/progress', { cookie: updated.cookie })).data.scores['html-css/01/legacy/1'], 97);
+  } finally {
+    await stop();
+    await rm(folder, { recursive: true });
+  }
+});

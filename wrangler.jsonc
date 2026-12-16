@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "account_id": "bfe05decc2ba1c853b775e6bd9caa659",
+  "name": "web-foundations-api",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "PAGES_SITE_URL": "https://thienha1510.github.io/fundamental-web-programming-knowledge/",
+    "ADMIN_USERNAME": "hant12",
+    "COOKIE_SECURE": "true"
+  },
+  "assets": {
+    "directory": "./.generated/worker-assets",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/access.html", "/security.html", "/authorize", "/security", "/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "FOUNDATIONS", "class_name": "FoundationsData" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FoundationsData"] }]
+}

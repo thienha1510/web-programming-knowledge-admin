@@ -1,0 +1,21 @@
+{
+  "name": "web-programming-knowledge-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test",
+    "build:worker": "node scripts/prepare-hosting.mjs worker",
+    "build:pages": "node scripts/prepare-hosting.mjs pages"
+  },
+  "dependencies": {
+    "@phosphor-icons/web": "2.1.2"
+  },
+  "devDependencies": {
+    "wrangler": "4.174.0"
+  }
+}
