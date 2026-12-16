@@ -41,10 +41,8 @@ if (mode === 'worker') {
   await mkdir(admin, { recursive: true });
   await copyAssets(admin);
   const original = await readFile(join(dest, 'index.html'), 'utf8');
-  const learnerNav = '<a class="header-button managed-admin-link" href="./admin/" aria-label="Trang quản trị" title="Trang quản trị">QT</a>';
   await writeFile(join(dest, 'index.html'), original.replace('</head>', '  ' + meta +
-    '\n  <meta name="web-foundations-managed" content="true">\n</head>').replace(
-    '<div class="header-actions">', '<div class="header-actions">' + learnerNav));
+    '\n  <meta name="web-foundations-managed" content="true">\n</head>'));
   const dashboard = await readFile(join(root, 'public/dashboard.html'), 'utf8');
   await writeFile(join(admin, 'index.html'), dashboard.replaceAll('"/assets/', '"./assets/')
     .replaceAll('"/learn/', '"../').replace('</head>', '  ' + meta + '\n</head>'));
