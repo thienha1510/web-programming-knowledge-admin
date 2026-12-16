@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Đổi mật khẩu quản trị · Web Foundations</title>
+  <title>{{title}} · Web Foundations</title>
   <link rel="stylesheet" href="/assets/font/type.css">
   <link rel="stylesheet" href="/assets/main.css">
   <script type="module" src="/assets/security.js"></script>
@@ -12,14 +12,14 @@
 <body class="access-page">
   <aside class="access-visual"><p class="brand">Web Foundations</p></aside>
   <main class="access-main"><div class="access-panel">
-    <a class="access-switch" href="{{adminUrl}}">Quay lại quản trị</a>
-    <h1>Đổi mật khẩu quản trị</h1>
-    <form id="security-form" method="post">
-      <label>Mật khẩu hiện tại<input type="password" required name="currentPassword" autocomplete="current-password" minlength="8" maxlength="256"></label>
+    <a class="access-switch" href="{{home}}">{{backLabel}}</a>
+    <h1>{{title}}</h1>
+    <form id="security-form" method="post" data-mode="{{mode}}">
+      {{currentPassword}}
       <label>Mật khẩu mới<input type="password" required name="password" autocomplete="new-password" minlength="8" maxlength="256"></label>
       <label>Xác nhận mật khẩu mới<input type="password" required name="confirm" autocomplete="new-password" minlength="8" maxlength="256"></label>
       <p role="status" id="security-status" hidden></p>
-      <button type="submit" class="button primary">Lưu mật khẩu</button>
+      <button type="submit" class="button primary" disabled>Lưu mật khẩu</button>
     </form>
   </div></main>
 </body>

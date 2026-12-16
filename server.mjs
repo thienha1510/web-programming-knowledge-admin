@@ -61,7 +61,7 @@ export async function createApp(env = process.env) {
     try {
       const url = new URL(req.url, 'http://localhost');
       const path = decodeURIComponent(url.pathname);
-      if (path.startsWith('/api/') || path === '/authorize' || path === '/security') {
+      if (path.startsWith('/api/') || ['/authorize', '/security', '/reset-password'].includes(path)) {
         const host = env.PUBLIC_ORIGIN ?? 'http://' + req.headers.host;
         const request = new Request(host + url.pathname + url.search, {
           method: req.method, headers: req.headers,

@@ -38,7 +38,7 @@ export default {
   fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/') return Response.redirect(env.PAGES_SITE_URL);
-    if (url.pathname === '/authorize' || url.pathname === '/security' || url.pathname.startsWith('/api/')) {
+    if (['/authorize', '/security', '/reset-password'].includes(url.pathname) || url.pathname.startsWith('/api/')) {
       return env.FOUNDATIONS.getByName('web-foundations').fetch(request);
     }
     return new Response('Không tìm thấy trang.', { status: 404 });

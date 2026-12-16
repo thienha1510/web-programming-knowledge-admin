@@ -1,11 +1,12 @@
 import { api, esc, icon } from './net.js';
 import { pagesApi, pagesFetch } from './pages-session.js';
+import { accountEventFeed, confirmAccount, learnerSupport, supportLabels, supportPill,
+  wireLearnerSupport } from './learner-support.js';
 
 const view = document.querySelector('#view');
 const breadcrumb = document.querySelector('#breadcrumb');
 const menu = document.querySelector('#menu-toggle');
 const backdrop = document.querySelector('#nav-backdrop');
-const dialog = document.querySelector('#confirm-account');
 const notice = document.querySelector('#notification');
 const formatNumber = new Intl.NumberFormat('vi-VN');
 const formatDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeZone: 'Asia/Bangkok' });
@@ -22,7 +23,8 @@ const eventNames = {
   lesson_done: ['check-circle', 'mint', 'Hoàn thành bài học'],
   exam_passed: ['medal', 'yellow', 'Đạt bài kiểm tra'],
 };
-const labels = { home: 'Tổng quan', learners: 'Học viên', courses: 'Giáo trình', settings: 'Tài khoản quản trị' };
+const labels = { home: 'Tổng quan', learners: 'Học viên', courses: 'Giáo trình',
+  audit: 'Nhật ký tài khoản', settings: 'Tài khoản quản trị' };
 let activeRequest;
 let period = 7;
 let toastTimeout;
@@ -173,6 +175,7 @@ function showLearners(data, params) {
     (key === current ? ' selected' : '') + '>' + esc(label) + '</option>';
   const course = params.get('course') ?? '';
   const status = params.get('status') ?? '';
+  const support = params.get('support') ?? '';
   const exportParams = new URLSearchParams(params);
   exportParams.delete('page');
   view.innerHTML = pageTitle('Học viên', 'Tra cứu tài khoản, theo dõi tiến độ và quản lý quyền học.',
@@ -185,6 +188,8 @@ function showLearners(data, params) {
     Object.entries(statuses).map(([key, label]) => option(key, label, status)).join('') + '</select></label>' +
     '<label><span class="sr-only">Giáo trình</span><select name="course">' + option('', 'Mọi giáo trình', course) +
     data.courses.map(item => option(item.id, item.title, course)).join('') + '</select></label>' +
+    '<label><span class="sr-only">Tình trạng hỗ trợ</span><select name="support">' + option('', 'Mọi tình trạng hỗ trợ', support) +
+    Object.entries(supportLabels).map(([key, label]) => option(key, label, support)).join('') + '</select></label>' +
     '<button class="button primary" type="submit">Lọc</button>' +
     (exportParams.size ? '<a class="button secondary" href="#/hoc-vien">Xóa lọc</a>' : '') + '</form>' +
     (data.rows.length ? learnerTable(data.rows) : empty('users', exportParams.size ? 'Không tìm thấy học viên' : 'Chưa có học viên',
@@ -204,11 +209,12 @@ function pageLink(params, page, label, symbol, enabled) {
 
 function learnerTable(rows) {
   return '<div class="table-scroll" tabindex="0" role="region" aria-label="Danh sách học viên"><table><thead><tr><th scope="col">Học viên</th>' +
-    '<th scope="col">Trạng thái</th><th scope="col">Tiến độ</th><th scope="col">Điểm kiểm tra</th>' +
+    '<th scope="col">Trạng thái</th><th scope="col">Hỗ trợ</th><th scope="col">Tiến độ</th><th scope="col">Điểm kiểm tra</th>' +
     '<th scope="col">Hoạt động gần nhất</th><th scope="col"><span class="sr-only">Hồ sơ</span></th></tr></thead><tbody>' +
     rows.map(learner => '<tr><th scope="row"><a class="learner-name" href="' + learnerHref(learner.user.id) + '">' + avatar(learner.user) +
       '<span><strong>' + esc(learner.user.displayName) + '</strong><small>@' + esc(learner.user.username) + '</small></span></a></th>' +
-      '<td>' + statusPill(learner) + '</td><td class="table-progress">' + number(learner.completed) + '/' + number(learner.lessonCount) +
+      '<td>' + statusPill(learner) + '</td><td>' + (learner.supportFlag === 'none' ? '—' : supportPill(learner.supportFlag)) +
+      '</td><td class="table-progress">' + number(learner.completed) + '/' + number(learner.lessonCount) +
       meter(pct(learner.completed, learner.lessonCount), 'Tiến độ của ' + learner.user.displayName) + '</td><td>' +
       grade(learner.average) + '</td><td>' + time(learner.lastActive) +
       (learner.last ? '<small class="muted table-subtitle">' + esc(learner.last.course) + ' · ' + esc(learner.last.title) + '</small>' : '') +
@@ -239,7 +245,7 @@ function showDetail(data) {
     stat('check-circle', 'lilac', 'Bài học hoàn thành', number(data.completed) + '/' + number(data.lessonCount), 'Trên toàn bộ giáo trình') +
     stat('medal', 'yellow', 'Điểm kiểm tra TB', grade(data.average), number(data.passed) + '/' + number(data.examCount) + ' bài kiểm tra đã đạt') +
     stat('clock', 'peach', 'Hoạt động gần nhất', data.lastActive ? date(data.lastActive) : '—',
-      esc(data.last ? data.last.course + ' · ' + data.last.title : 'Chưa mở bài học')) + '</div>' +
+      esc(data.last ? data.last.course + ' · ' + data.last.title : 'Chưa mở bài học')) + '</div>' + learnerSupport(data) +
     '<section class="card detail-panel"><div class="card-head"><div><h2>Tiến độ và điểm theo giáo trình</h2>' +
     '<p>Điểm cao nhất theo từng phần, ghi nhận từ trình chấm trên trang học.</p></div></div><div class="outline">' +
     data.courses.map(course => '<details class="track-details"><summary>' + courseIcon(course.id) +
@@ -250,32 +256,45 @@ function showDetail(data) {
       course.lessons.map(stepDetails).join('') + '<h3>Bài kiểm tra</h3>' + course.exams.map(stepDetails).join('') + '</div></details>').join('') +
     '</div></section><section class="card activity-panel"><div class="card-head"><div><h2>Hoạt động gần đây</h2></div></div>' +
     eventFeed(data.events, false) + '</section>';
-  view.querySelector('#change-status').addEventListener('click', () => {
+  wireLearnerSupport(view, data, { refresh: render, notify: toast });
+  view.querySelector('#change-status').addEventListener('click', async event => {
+    const button = event.currentTarget;
     const label = suspend ? 'Tạm khóa' : 'Mở khóa';
-    dialog.querySelector('#confirm-title').textContent = label + ' tài khoản?';
-    dialog.querySelector('#confirm-copy').textContent = suspend
-      ? user.displayName + ' sẽ bị đăng xuất và mất quyền vào trang học cho đến khi được mở khóa. Tiến độ vẫn được lưu.'
+    const details = suspend
+      ? user.displayName + ' sẽ bị đăng xuất. Liên kết đặt lại đang có hiệu lực cũng sẽ bị thu hồi.'
       : user.displayName + ' có thể đăng nhập và tiếp tục học với tiến độ đã lưu.';
-    dialog.querySelector('#confirm-action').textContent = label;
-    dialog.returnValue = '';
-    dialog.showModal();
-    dialog.addEventListener('close', async () => {
-      if (dialog.returnValue !== 'confirm') return;
-      const statusButton = view.querySelector('#change-status');
-      if (statusButton) statusButton.disabled = true;
-      try {
-        await api('/api/admin/learners/' + user.id, { method: 'PATCH', data: { status: suspend ? 'suspended' : 'active' } });
-        toast('Đã ' + label.toLowerCase() + ' tài khoản.');
+    if (!await confirmAccount(label + ' tài khoản?', details, label) || !button.isConnected) return;
+    button.disabled = true;
+    try {
+      await api('/api/admin/learners/' + user.id, { method: 'PATCH', data: { status: suspend ? 'suspended' : 'active' } });
+      toast('Đã ' + label.toLowerCase() + ' tài khoản.');
+      if (button.isConnected) {
         await render();
         view.querySelector('#change-status')?.focus();
-      } catch (error) {
-        if (error.status === 401) location.reload();
-        else toast(error.message);
-      } finally {
-        if (statusButton) statusButton.disabled = false;
       }
-    }, { once: true });
+    } catch (error) {
+      if (error.status === 401) location.reload();
+      else toast(error.message);
+    } finally { button.disabled = false; }
   });
+}
+
+function showAudit(data, params) {
+  const learner = data.learner;
+  const first = new URLSearchParams(params);
+  first.delete('before');
+  const next = new URLSearchParams(first);
+  if (data.next) next.set('before', data.next);
+  view.innerHTML = pageTitle('Nhật ký tài khoản', learner ?
+    'Lịch sử hỗ trợ và bảo mật của ' + esc(learner.displayName) + ' · @' + esc(learner.username) :
+    'Theo dõi các thay đổi về hồ sơ, khôi phục tài khoản và phiên đăng nhập.', refreshButton) +
+    '<section class="card"><div class="card-head"><div><h2>' + (learner ? 'Thao tác trên học viên' : 'Thao tác gần đây') +
+    '</h2></div>' + (learner ? '<a class="text-link" href="#/nhat-ky">Tất cả học viên ' + icon('arrow-right') + '</a>' : '') +
+    '</div>' + accountEventFeed(data.rows, !learner) +
+    ((params.has('before') || data.next) ? '<div class="pagination audit-pagination">' +
+      (params.has('before') ? '<a class="button secondary" href="#/nhat-ky?' + esc(first.toString()) + '">Mới nhất</a>' : '') +
+      (data.next ? '<a class="button secondary" href="#/nhat-ky?' + esc(next.toString()) + '">Xem thao tác cũ hơn ' + icon('caret-right') + '</a>' : '') +
+      '</div>' : '') + '</section>';
 }
 
 function showSettings() {
@@ -299,7 +318,7 @@ function route() {
   const [path = '', query = ''] = location.hash.slice(1).split('?');
   const match = /^\/hoc-vien\/(\d+)$/.exec(path);
   const page = path.startsWith('/hoc-vien') ? 'learners' : path === '/giao-trinh' ? 'courses' :
-    path === '/tai-khoan' ? 'settings' : 'home';
+    path === '/nhat-ky' ? 'audit' : path === '/tai-khoan' ? 'settings' : 'home';
   return { page, id: match?.[1], params: new URLSearchParams(query) };
 }
 
@@ -342,6 +361,10 @@ async function render(moveFocus = false) {
       if (signal.aborted) return;
       if (id) showDetail(data);
       else showLearners(data, params);
+    } else if (page === 'audit') {
+      const data = await api('/api/admin/account-events?' + params.toString(), { signal });
+      if (signal.aborted) return;
+      showAudit(data, params);
     } else showSettings();
     if (moveFocus) view.querySelector('h1')?.focus({ preventScroll: true });
   } catch (error) {

@@ -30,6 +30,7 @@ function paint() {
   form.elements.confirmPassword.disabled = !register;
   form.elements.confirmPassword.required = register;
   document.querySelector('#signup-hint').hidden = !register;
+  document.querySelector('#access-help').hidden = !learner || register;
   password.autocomplete = register ? 'new-password' : 'current-password';
   submit.innerHTML = (register ? 'Tạo tài khoản' : 'Đăng nhập') + icon('arrow-right');
   document.querySelector('#access-mode-text').textContent = register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?';

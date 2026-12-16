@@ -24,6 +24,7 @@
         <a href="#/hoc-vien" data-nav="learners"><i class="ph ph-users" aria-hidden="true"></i>Học viên</a>
         <a href="#/giao-trinh" data-nav="courses"><i class="ph ph-books" aria-hidden="true"></i>Giáo trình</a>
         <p class="nav-label system-label">HỆ THỐNG</p>
+        <a href="#/nhat-ky" data-nav="audit"><i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i>Nhật ký tài khoản</a>
         <a href="#/tai-khoan" data-nav="settings"><i class="ph ph-gear" aria-hidden="true"></i>Tài khoản quản trị</a>
       </nav>
       <div class="sidebar-foot">
@@ -51,6 +52,16 @@
       <h2 id="confirm-title"></h2>
       <p id="confirm-copy" class="muted"></p>
       <div class="dialog-actions"><button value="cancel" class="button secondary" autofocus>Hủy</button><button value="confirm" class="button primary" id="confirm-action"></button></div>
+    </form>
+  </dialog>
+  <dialog id="reset-link" aria-labelledby="reset-link-title">
+    <h2 id="reset-link-title">Liên kết đặt lại mật khẩu</h2>
+    <p class="muted">Gửi riêng cho đúng học viên đã được xác minh. <span id="reset-expiry"></span></p>
+    <label class="reset-field">Liên kết dùng một lần<input type="text" readonly spellcheck="false"></label>
+    <p id="reset-copy-status" role="status"></p>
+    <form class="dialog-actions" method="dialog">
+      <button class="button secondary" value="close">Đóng</button>
+      <button class="button primary" type="button" data-copy-reset>Sao chép liên kết</button>
     </form>
   </dialog>
   <div class="toast" id="notification" role="status" hidden></div>

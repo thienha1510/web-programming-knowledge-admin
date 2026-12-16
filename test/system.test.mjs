@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server.mjs';
 
 test('learner and administrator sessions handle progress, reports, suspension and restart', async () => {
@@ -159,6 +160,75 @@ test('learner and administrator sessions handle progress, reports, suspension an
     assert.equal(updated.status, 200);
     assert.notEqual(updated.cookie, learner.cookie);
 
+    // Run support mutations through the same authorized requests as GitHub Pages.
+    const adminFromPages = (path, method, data = {}) => call(path, { method, data, from, token: grant.data.token });
+    const privateNote = 'Theo dõi sau buổi học tiếp theo.';
+    const profileInput = { displayName: 'Nguyễn Mai', flag: 'needs_help', note: privateNote, revision: 0 };
+    assert.equal((await call(detailPath + '/profile', { method: 'PATCH', cookie: updated.cookie, data: profileInput })).status, 401);
+    assert.equal((await adminFromPages(detailPath + '/profile', 'PATCH', profileInput)).status, 200);
+    assert.equal((await adminFromPages(detailPath + '/profile', 'PATCH', profileInput)).status, 409);
+    const supported = await call('/api/admin/learners?support=needs_help', { cookie: admin.cookie });
+    assert.equal(supported.data.rows[0].user.displayName, 'Nguyễn Mai');
+    assert.doesNotMatch(JSON.stringify(supported.data), /Theo dõi sau/);
+    const supportDetail = (await call(detailPath, { cookie: admin.cookie })).data;
+    assert.equal(supportDetail.support.note, privateNote);
+    assert.equal(supportDetail.account.sessions, 1);
+    assert.doesNotMatch(JSON.stringify((await call('/api/learner/progress', { cookie: updated.cookie })).data), /Theo dõi sau/);
+
+    const issue = async () => {
+      const response = await adminFromPages(detailPath + '/password-reset', 'POST');
+      assert.equal(response.status, 201);
+      assert.match(response.data.path, /^\/reset-password#[\w-]{43}$/);
+      return response.data.path.split('#')[1];
+    };
+    const password = 'student-recovered-password';
+    const recover = token => call('/api/learner/reset-password', {
+      method: 'POST', data: { token, password, confirm: password },
+    });
+    const superseded = await issue();
+    const cancelled = await issue();
+    assert.equal((await recover(superseded)).status, 400);
+    assert.equal((await adminFromPages(detailPath + '/password-reset', 'DELETE')).status, 200);
+    assert.equal((await recover(cancelled)).status, 400);
+
+    const expired = await issue();
+    const sqlite = new DatabaseSync(env.DATABASE_PATH);
+    try { sqlite.prepare('UPDATE password_resets SET expiresAt = ? WHERE userId = ?').run(Date.now() - 1, id); }
+    finally { sqlite.close(); }
+    assert.equal((await recover(expired)).status, 400);
+    const locked = await issue();
+    assert.equal((await patch('suspended')).status, 200);
+    assert.equal((await adminFromPages(detailPath + '/password-reset', 'POST')).status, 409);
+    assert.equal((await recover(locked)).status, 400);
+    assert.equal((await patch('active')).status, 200);
+    const liveToken = await issue();
+    const oldSession = await login();
+    assert.equal(oldSession.status, 200);
+    assert.equal((await call('/api/learner/reset-password', { method: 'POST', from, data: {
+      token: liveToken, password, confirm: password,
+    } })).status, 403);
+    assert.equal((await recover(liveToken)).status, 200);
+    assert.equal((await recover(liveToken)).status, 400);
+    assert.equal((await call('/api/learner/progress', { cookie: oldSession.cookie })).status, 401);
+    assert.equal((await login()).status, 401);
+    const recoveredLogin = await call('/api/auth/learner/login', { method: 'POST', data: { ...learnerInfo, password } });
+    assert.equal(recoveredLogin.status, 200);
+    const remaining = await issue();
+    const selfChange = await call('/api/learner/password', { method: 'POST', cookie: recoveredLogin.cookie, data: {
+      currentPassword: password, password: 'student-rotated-password', confirm: 'student-rotated-password',
+    } });
+    assert.equal(selfChange.status, 200);
+    assert.equal((await recover(remaining)).status, 400);
+    assert.equal((await call('/api/learner/progress', { cookie: recoveredLogin.cookie })).status, 401);
+    assert.equal((await call('/api/learner/progress', { cookie: selfChange.cookie })).data.scores['html-css/01/legacy/1'], 97);
+    assert.equal((await adminFromPages(detailPath + '/sessions', 'DELETE')).data.count, 1);
+    assert.equal((await call('/api/learner/progress', { cookie: selfChange.cookie })).status, 401);
+    const audit = (await call('/api/admin/account-events?learner=' + id, { cookie: admin.cookie })).data;
+    assert.deepEqual(audit.rows.slice(0, 2).map(row => row.kind), ['sessions_revoked', 'password_changed']);
+    assert.ok(audit.rows.some(row => row.kind === 'password_reset' && row.actorRole === 'learner'));
+    assert.doesNotMatch(JSON.stringify(audit), new RegExp(liveToken));
+    assert.equal((await call('/api/admin/account-events', { cookie: selfChange.cookie })).status, 401);
+
     const changed = await call('/api/admin/password', {
       method: 'POST', cookie: admin.cookie, data: { currentPassword: env.ADMIN_PASSWORD, password: 'updated-test-password' },
     });
@@ -168,7 +238,9 @@ test('learner and administrator sessions handle progress, reports, suspension an
     await stop();
     await launch();
     assert.equal((await call('/api/admin/dashboard', { cookie: changed.cookie })).status, 200);
-    assert.equal((await call('/api/learner/progress', { cookie: updated.cookie })).data.scores['html-css/01/legacy/1'], 97);
+    const persisted = await call(detailPath, { cookie: changed.cookie });
+    assert.equal(persisted.data.courses[0].lessons[0].parts[0].value, 97);
+    assert.equal(persisted.data.support.note, privateNote);
   } finally {
     await stop();
     await rm(folder, { recursive: true });
