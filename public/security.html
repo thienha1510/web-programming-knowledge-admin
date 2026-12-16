@@ -14,7 +14,7 @@
   <main class="access-main"><div class="access-panel">
     <a class="access-switch" href="{{adminUrl}}">Quay lại quản trị</a>
     <h1>Đổi mật khẩu quản trị</h1>
-    <form id="security-form">
+    <form id="security-form" method="post">
       <label>Mật khẩu hiện tại<input type="password" required name="currentPassword" autocomplete="current-password" minlength="8" maxlength="256"></label>
       <label>Mật khẩu mới<input type="password" required name="password" autocomplete="new-password" minlength="8" maxlength="256"></label>
       <label>Xác nhận mật khẩu mới<input type="password" required name="confirm" autocomplete="new-password" minlength="8" maxlength="256"></label>

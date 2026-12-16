@@ -310,7 +310,13 @@ async function render(moveFocus = false) {
   const { signal } = request;
   if (pagesApi) {
     try { await api('/api/auth/admin/session', { signal }); }
-    catch (error) { if (!signal.aborted) failed(error); return; }
+    catch (error) {
+      if (!signal.aborted) {
+        view.removeAttribute('aria-busy');
+        failed(error);
+      }
+      return;
+    }
     if (signal.aborted) return;
   }
   const { page, id, params } = route();

@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { createHash, randomBytes } from 'node:crypto';
 import { createApp } from '../server.mjs';
 
 test('learner and administrator sessions handle progress, reports, suspension and restart', async () => {
@@ -12,6 +13,7 @@ test('learner and administrator sessions handle progress, reports, suspension an
     DATABASE_PATH: join(folder, 'test.sqlite'),
     ADMIN_USERNAME: 'admin-test',
     ADMIN_PASSWORD: 'test-admin-password',
+    PAGES_SITE_URL: 'https://pages.example/foundations/',
   };
   let server;
   let origin;
@@ -25,10 +27,11 @@ test('learner and administrator sessions handle progress, reports, suspension an
     if (!server?.listening) return;
     await new Promise(resolve => server.close(resolve));
   }
-  async function call(path, { method = 'GET', data, cookie, from, redirect = 'manual' } = {}) {
+  async function call(path, { method = 'GET', data, cookie, from, token, redirect = 'manual' } = {}) {
     const headers = {};
     if (cookie) headers.Cookie = cookie;
     if (from) headers.Origin = from;
+    if (token) headers.Authorization = 'Bearer ' + token;
     if (data !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(origin + path, { method, headers, redirect,
       body: data === undefined ? undefined : JSON.stringify(data) });
@@ -38,6 +41,7 @@ test('learner and administrator sessions handle progress, reports, suspension an
       cookie: response.headers.get('Set-Cookie')?.split(';')[0],
       cookieHeader: response.headers.get('Set-Cookie'),
       location: response.headers.get('Location'),
+      cors: response.headers.get('Access-Control-Allow-Origin'),
       data: content.startsWith('application/json') ? await response.json() : await response.text(),
     };
   }
@@ -77,6 +81,27 @@ test('learner and administrator sessions handle progress, reports, suspension an
     });
     assert.equal(admin.status, 200);
     assert.equal(admin.data.user.role, 'admin');
+    const from = new URL(env.PAGES_SITE_URL).origin;
+    const verifier = randomBytes(32).toString('base64url');
+    const state = randomBytes(32).toString('base64url');
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const query = new URLSearchParams({ role: 'admin', challenge, state });
+    const authorization = await call('/authorize?' + query, { cookie: admin.cookie });
+    assert.equal(authorization.status, 303);
+    const callback = new URL(authorization.location);
+    assert.equal(callback.origin + callback.pathname, env.PAGES_SITE_URL + 'admin/');
+    const fragment = new URLSearchParams(callback.hash.slice(1));
+    assert.equal(fragment.get('state'), state);
+    const exchange = data => call('/api/pages/exchange', {
+      method: 'POST', from, data: { role: 'admin', code: fragment.get('code'), verifier, ...data },
+    });
+    assert.equal((await exchange({ verifier: state })).status, 401);
+    const grant = await exchange();
+    assert.equal(grant.status, 200);
+    assert.equal(grant.cors, from);
+    assert.equal((await exchange()).status, 401);
+    assert.equal((await call('/api/admin/dashboard', { from, token: grant.data.token })).status, 200);
+    assert.equal((await call('/api/learner/progress', { from, token: grant.data.token })).status, 401);
     assert.equal((await call('/api/learner/progress', { cookie: admin.cookie })).status, 401);
     assert.equal((await call('/api/admin/dashboard', { cookie: learner.cookie })).status, 401);
     assert.doesNotMatch((await call('/', { cookie: learner.cookie })).data, /src="\/assets\/dashboard.js"/);

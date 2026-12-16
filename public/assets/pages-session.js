@@ -1,6 +1,6 @@
 export const pagesApi = document.querySelector('meta[name="wf-pages-api"]')?.content;
 export const pagesRole = document.querySelector('#view') ? 'admin' : 'learner';
-const key = 'wf-login:' + location.pathname + ':' + pagesRole;
+const key = 'wf-login:' + pagesApi + ':' + pagesRole;
 let session;
 
 function base64url(bytes) {

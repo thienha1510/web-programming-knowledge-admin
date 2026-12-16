@@ -30,7 +30,7 @@
       <span class="access-icon"><i class="ph ph-{{accessIcon}}" aria-hidden="true"></i></span>
       <h1 id="access-title">{{accessTitle}}</h1>
       <p class="muted" id="access-copy">{{accessCopy}}</p>
-      <form id="access-form">
+      <form id="access-form" method="post">
         <label id="name-field" hidden>Họ và tên (không bắt buộc)<input name="displayName" autocomplete="name" minlength="2" maxlength="60" disabled></label>
         <label>Tên đăng nhập<input name="username" placeholder="Nhập tên đăng nhập" minlength="3" maxlength="32" spellcheck="false" autocapitalize="none" autocomplete="username" autofocus required></label>
         <label>Mật khẩu<span class="password-field"><input type="password" name="password" placeholder="Nhập mật khẩu" minlength="8" maxlength="256" autocomplete="current-password" required>
