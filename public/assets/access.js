@@ -110,3 +110,6 @@ form.addEventListener('submit', async event => {
   }
 });
 paint();
+// The server renders the form before this module may finish downloading on mobile.
+// Enable submission only after the JSON submit handler has been installed.
+submit.disabled = false;
