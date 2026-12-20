@@ -35,6 +35,7 @@ npm.cmd start
 ```
 
 - [Trang quản trị](http://127.0.0.1:4300/) dùng tài khoản `hant12` và mật khẩu đã cấp. Bản làm việc cục bộ đã có `.env` chứa giá trị băm khởi tạo.
+- Tài khoản quản trị cũng đăng nhập được ngay tại cổng học để mở toàn bộ 50 bài học và 15 bài kiểm tra. Điểm và trạng thái hoàn thành phản ánh bài thực sự đã làm. Phiên dùng để học qua Pages có quyền học tập; truy cập dashboard vẫn cần phiên quản trị tương ứng.
 - [Trang học](http://127.0.0.1:4300/learn/) yêu cầu học viên đăng ký rồi đăng nhập. Đăng ký cần tên đăng nhập, mật khẩu và nhập lại mật khẩu; họ tên không bắt buộc. Đăng ký thành công trở về biểu mẫu đăng nhập, không tự mở phiên học. Cổng học viên không có liên kết sang dashboard hoặc trang đăng nhập quản trị, kể cả khi tắt JavaScript. Có thể mở riêng hai cổng trên cùng trình duyệt.
 - Checkout mới cần sao chép `.env.example` thành `.env` rồi đặt `ADMIN_PASSWORD` hoặc `ADMIN_PASSWORD_HASH` trước lần chạy đầu. Tài khoản quản trị được tạo một lần trong cơ sở dữ liệu. Đổi mật khẩu qua **Tài khoản quản trị**.
 - Dữ liệu mặc định nằm ở `data/foundations.sqlite`. Đặt `DATABASE_PATH` nếu cần lưu tại nơi khác. Dùng `npm.cmd test` để chạy các kiểm tra API trên cơ sở dữ liệu tạm.

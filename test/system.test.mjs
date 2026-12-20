@@ -103,7 +103,40 @@ test('learner and administrator sessions handle progress, reports, suspension an
     assert.equal((await exchange()).status, 401);
     assert.equal((await call('/api/admin/dashboard', { from, token: grant.data.token })).status, 200);
     assert.equal((await call('/api/learner/progress', { from, token: grant.data.token })).status, 401);
-    assert.equal((await call('/api/learner/progress', { cookie: admin.cookie })).status, 401);
+    const adminStudy = await call('/api/learner/progress', { cookie: admin.cookie });
+    assert.equal(adminStudy.status, 200);
+    assert.equal(adminStudy.data.user.role, 'admin');
+    assert.deepEqual(adminStudy.data.scores, {});
+    const studyLogin = await call('/api/auth/learner/login', {
+      method: 'POST', data: { username: env.ADMIN_USERNAME, password: env.ADMIN_PASSWORD },
+    });
+    assert.equal(studyLogin.status, 200);
+    assert.equal(studyLogin.data.user.role, 'admin');
+    assert.match(studyLogin.cookieHeader, /Max-Age=28800/);
+    const studyQuery = new URLSearchParams({ role: 'learner', challenge, state });
+    const studyAuthorization = await call('/authorize?' + studyQuery, { cookie: studyLogin.cookie });
+    assert.equal(studyAuthorization.status, 303);
+    const studyCallback = new URL(studyAuthorization.location);
+    assert.equal(studyCallback.origin + studyCallback.pathname, env.PAGES_SITE_URL);
+    const studyCode = new URLSearchParams(studyCallback.hash.slice(1)).get('code');
+    const studyGrant = await call('/api/pages/exchange', {
+      method: 'POST', from, data: { role: 'learner', code: studyCode, verifier },
+    });
+    assert.equal(studyGrant.status, 200);
+    const studyProgress = await call('/api/learner/progress', { from, token: studyGrant.data.token });
+    assert.equal(studyProgress.status, 200);
+    assert.equal(studyProgress.data.user.role, 'admin');
+    assert.equal((await call('/api/admin/dashboard', { from, token: studyGrant.data.token })).status, 401);
+    assert.equal((await call('/api/learner/progress', { from: 'https://other.example', token: studyGrant.data.token })).status, 401);
+    assert.equal((await call('/api/learner/progress', {
+      method: 'POST', from, token: studyGrant.data.token,
+      data: { profile: studyProgress.data.profile, scores: [{ key: 'html-css/01/legacy/1', value: 100 }] },
+    })).status, 200);
+    assert.equal((await call('/api/auth/learner/logout', {
+      method: 'POST', from, token: studyGrant.data.token, data: { profile: studyProgress.data.profile },
+    })).status, 200);
+    assert.equal((await call('/api/learner/progress', { from, token: studyGrant.data.token })).status, 401);
+    assert.equal((await call('/api/admin/dashboard', { cookie: admin.cookie })).status, 200);
     assert.equal((await call('/api/admin/dashboard', { cookie: learner.cookie })).status, 401);
     assert.doesNotMatch((await call('/', { cookie: learner.cookie })).data, /src="\/assets\/dashboard.js"/);
     const course = await call('/learn/', { cookie: learner.cookie });
